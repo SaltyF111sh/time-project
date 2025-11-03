@@ -1,0 +1,34 @@
+{
+  "练枪": [
+    {
+      "activity": "准心跟头左右移动",
+      "duration": 120,
+      "remaining": 120,
+      "status": "待开始"
+    },
+    {
+      "activity": "正义一枪身一枪头",
+      "duration": 120,
+      "remaining": 120,
+      "status": "待开始"
+    },
+    {
+      "activity": "标配敲头",
+      "duration": 120,
+      "remaining": 120,
+      "status": "待开始"
+    },
+    {
+      "activity": "jett 开大 跳跃浮空瞄 3 个头",
+      "duration": 120,
+      "remaining": 120,
+      "status": "待开始"
+    },
+    {
+      "activity": "jett 开大从左到右瞄头打，失误一次重新打，两个来回",
+      "duration": 120,
+      "remaining": 120,
+      "status": "待开始"
+    }
+  ]
+}

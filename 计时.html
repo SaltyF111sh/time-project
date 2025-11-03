@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>连续计时器</title>
+  <link rel="manifest" href="#manifest" />
+  <meta name="theme-color" content="#4CAF50" />
+  <meta name="description" content="连续计时器 - 支持多项目、跳过、导入导出" />
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 16px;
+      background-color: #f5f5f5;
+      color: #333;
+      overflow-x: hidden;
+    }
+    h1 {
+      text-align: center;
+      font-size: 1.5em;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: bold;
+    }
+    select, input, button, textarea {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 12px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 16px;
+    }
+    textarea {
+      height: 120px;
+      resize: vertical;
+    }
+    button {
+      background: #4CAF50;
+      color: white;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-row button {
+      flex: 1;
+      min-width: 80px;
+    }
+    .timer-list {
+      max-height: 300px;
+      overflow-y: auto;
+      border: 1px solid #eee;
+      border-radius: 6px;
+    }
+    .timer-item {
+      padding: 12px;
+      border-bottom: 1px solid #f0f0f0;
+      display: flex;
+      justify-content: space-between;
+    }
+    .timer-item:last-child {
+      border-bottom: none;
+    }
+    .status-running { color: #e74c3c; font-weight: bold; }
+    .status-done { color: #27ae60; }
+    .status-skipped { color: #95a5a6; }
+    .time-display {
+      text-align: center;
+      font-size: 2.5em;
+      font-weight: bold;
+      margin: 16px 0;
+      color: #2c3e50;
+    }
+    .progress-bar {
+      height: 10px;
+      background: #e0e0e0;
+      border-radius: 5px;
+      overflow: hidden;
+      margin: 12px 0;
+    }
+    .progress-fill {
+      height: 100%;
+      background: #3498db;
+      width: 0%;
+      transition: width 0.3s;
+    }
+    .total-progress {
+      text-align: center;
+      font-size: 0.9em;
+      color: #777;
+    }
+    .activity-name {
+      font-weight: bold;
+    }
+    .hidden {
+      display: none;
+    }
+
+    .project-header {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .project-header select {
+      flex: 1;
+      margin-bottom: 0;
+    }
+    .project-header button {
+      width: 80px;
+      margin-bottom: 0;
+      padding: 10px;
+      white-space: nowrap;
+    }
+
+    .drawer-content {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease-out;
+      background: white;
+      border-radius: 12px;
+      padding: 0 16px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      margin-bottom: 16px;
+    }
+    .drawer-content.open {
+      max-height: 500px;
+    }
+
+    .install-prompt {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #4CAF50;
+      color: white;
+      padding: 16px;
+      text-align: center;
+      z-index: 1000;
+    }
+    .install-prompt button {
+      margin-top: 8px;
+      background: white;
+      color: #4CAF50;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 4px;
+      font-weight: bold;
+    }
+
+    .hint {
+      background: #fff3cd;
+      color: #856404;
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+      border: 1px solid #ffeaa7;
+    }
+  </style>
+  <svg style="display: none;" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="icon-timer" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.962 8.962 0 0 0 12 4C7.03 4 3 8.03 3 13s4.03 9 9 9 9-4.03 9-9c0-2.14-.73-4.1-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/>
+      </symbol>
+    </defs>
+  </svg>
+</head>
+<body>
+  <h1>连续计时器</h1>
+
+  <div class="hint">
+    💡 提示：本工具使用导出/导入功能持久化数据，不受文件路径影响。请定期导出备份项目。
+  </div>
+
+  <div class="project-header">
+    <select id="projectSelect"></select>
+    <button onclick="toggleDrawer()">项目管理</button>
+  </div>
+
+  <div class="drawer-content" id="drawerContent">
+    <div class="card">
+      <div class="btn-row">
+        <button onclick="createProject()">新建项目</button>
+        <button onclick="deleteProject()">删除项目</button>
+      </div>
+      <div class="btn-row">
+        <button onclick="exportProject()">导出项目</button>
+        <button onclick="importProject()">复制导入配置</button>
+        <button onclick="autoImportFromFile()">文件导入配置</button>
+      </div>
+      <div class="btn-row">
+        <button onclick="clearLocalStorage()" style="background:#e74c3c;">清除缓存</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="importArea">
+      <label>粘贴项目 JSON 数据：</label>
+      <textarea id="importTextarea" placeholder='{"项目名": [{"activity":"活动1","duration":600,"remaining":600,"status":"待开始"}]}'></textarea>
+      <div class="btn-row">
+        <button onclick="doImport()">确认导入</button>
+        <button onclick="cancelImport()">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="time-display" id="timeDisplay">00:00:00</div>
+    <div class="progress-bar">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="total-progress" id="totalProgress">进度: 0/0</div>
+    <div style="text-align:center; margin-top:8px;" id="currentActivity">当前活动: 无</div>
+
+    <div class="btn-row">
+      <button id="startBtn" onclick="startTimer()">开始</button>
+      <button id="pauseBtn" onclick="pauseTimer()" disabled>暂停</button>
+      <button id="skipBtn" onclick="skipCurrent()" disabled>跳过</button>
+      <button id="stopBtn" onclick="terminateTimer()" disabled>终止</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>计时项目</label>
+    <div class="timer-list" id="timerList"></div>
+    <div class="btn-row">
+      <button onclick="addTimer()">添加计时</button>
+      <button onclick="removeSelectedTimer()">删除选中</button>
+    </div>
+  </div>
+
+  <div class="install-prompt hidden" id="installPrompt">
+    <p>发现此应用可安装到您的设备</p>
+    <button onclick="deferredPrompt.prompt(); deferredPrompt.userChoice.then(() => deferredPrompt = null); this.parentElement.classList.add('hidden');">安装</button>
+  </div>
+
+  <script>
+    let deferredPrompt;
+    let projects = {};
+    let currentProject = null;
+    let timers = [];
+    let currentTimerIndex = 0;
+    let isRunning = false;
+    let isPaused = false;
+    let startTime = null;
+    let pauseStartTime = null;
+    let pauseTotal = 0;
+    let timerInterval = null;
+    let isPageHidden = false;
+
+    const projectSelect = document.getElementById('projectSelect');
+    const timerList = document.getElementById('timerList');
+    const timeDisplay = document.getElementById('timeDisplay');
+    const progressFill = document.getElementById('progressFill');
+    const totalProgress = document.getElementById('totalProgress');
+    const currentActivity = document.getElementById('currentActivity');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const skipBtn = document.getElementById('skipBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const importArea = document.getElementById('importArea');
+    const importTextarea = document.getElementById('importTextarea');
+    const installPrompt = document.getElementById('installPrompt');
+    const drawerContent = document.getElementById('drawerContent');
+
+    function init() {
+      const savedProjects = JSON.parse(localStorage.getItem('timerProjects') || '{}');
+      if (Object.keys(savedProjects).length > 0) {
+        projects = savedProjects;
+        updateProjectList();
+        if (confirm('检测到本地有旧项目数据，是否导入？\n（导入后可选择是否清除本地缓存）')) {
+          const currentProj = localStorage.getItem('currentProject');
+          if (currentProj && projects[currentProj]) {
+            currentProject = currentProj;
+            projectSelect.value = currentProject;
+            onProjectChange();
+          }
+        }
+      } else {
+        // 自动导入提示
+
+      }
+
+      document.addEventListener('visibilitychange', onVisibilityChange);
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        installPrompt.classList.remove('hidden');
+      });
+    }
+
+    function toggleDrawer() {
+      drawerContent.classList.toggle('open');
+    }
+
+    function onVisibilityChange() {
+      isPageHidden = document.hidden;
+      if (isRunning) {
+        if (isPageHidden) {
+          if (timerInterval) clearInterval(timerInterval);
+          timerInterval = setInterval(updateDisplay, 1000);
+        } else {
+          if (timerInterval) clearInterval(timerInterval);
+          timerInterval = setInterval(runTimer, 100);
+        }
+      }
+    }
+
+    function updateProjectList() {
+      projectSelect.innerHTML = '';
+      for (const name in projects) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        projectSelect.appendChild(opt);
+      }
+      projectSelect.addEventListener('change', onProjectChange);
+    }
+
+    function onProjectChange() {
+      const name = projectSelect.value;
+      if (name) {
+        currentProject = name;
+        timers = projects[name] ? [...projects[name]] : [];
+        renderTimerList();
+        updateDisplay();
+      } else {
+        currentProject = null;
+        timers = [];
+        renderTimerList();
+        updateDisplay();
+      }
+    }
+
+    function createProject() {
+      const name = prompt('请输入项目名称:');
+      if (!name) return;
+      if (projects[name]) {
+        alert('项目已存在！');
+        return;
+      }
+      projects[name] = [];
+      updateProjectList();
+      projectSelect.value = name;
+      onProjectChange();
+      alert(`项目 "${name}" 创建成功！`);
+    }
+
+    function deleteProject() {
+      if (!currentProject) {
+        alert('请先选择一个项目！');
+        return;
+      }
+      if (!confirm(`确定要删除项目 "${currentProject}" 吗？`)) return;
+      delete projects[currentProject];
+      currentProject = null;
+      timers = [];
+      updateProjectList();
+      renderTimerList();
+      updateDisplay();
+      alert('项目已删除！');
+    }
+
+    function exportProject() {
+      if (!currentProject) {
+        alert('请先选择一个项目！');
+        return;
+      }
+      const data = {
+        [currentProject]: projects[currentProject]
+      };
+      const jsonStr = JSON.stringify(data, null, 2);
+
+      // 生成文件名：连续计时器_项目名_日期.json
+      const now = new Date();
+      const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+      const filename = `连续计时器_${currentProject}_${dateStr}.json`;
+
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      alert(`项目已导出为文件：\n${filename}\n请保存到安全位置。`);
+    }
+
+    function autoImportFromFile() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json';
+      input.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        try {
+          const text = await file.text();
+          const imported = JSON.parse(text);
+
+          let importedCount = 0;
+          for (const name in imported) {
+            const rawTimers = imported[name];
+            if (!Array.isArray(rawTimers)) continue;
+
+            const normalizedTimers = rawTimers.map(item => {
+              if (typeof item !== 'object' || !item.activity || !item.duration) return null;
+              const duration = Number(item.duration);
+              if (isNaN(duration) || duration <= 0) return null;
+              return {
+                activity: String(item.activity).trim() || '未命名',
+                duration: duration,
+                remaining: typeof item.remaining === 'number' ? item.remaining : duration,
+                status: ['待开始', '进行中', '已完成', '已跳过'].includes(item.status) ? item.status : '待开始'
+              };
+            }).filter(Boolean);
+
+            if (normalizedTimers.length > 0) {
+              projects[name] = normalizedTimers;
+              importedCount++;
+            }
+          }
+
+          if (importedCount > 0) {
+            updateProjectList();
+            alert(`成功导入 ${importedCount} 个项目！`);
+            const first = Object.keys(projects)[0];
+            if (first) {
+              projectSelect.value = first;
+              onProjectChange();
+            }
+          } else {
+            alert('未成功导入任何有效项目。');
+          }
+        } catch (err) {
+          alert('文件格式错误！\n' + err.message);
+        }
+      };
+      input.click();
+    }
+
+    function showExportText(text) {
+      const win = window.open('', '_blank');
+      win.document.write(`
+        <pre style="white-space: pre-wrap; padding: 20px; font-size: 16px;">${text}</pre>
+        <p style="text-align:center;">
+          <button onclick="window.close()">关闭</button>
+        </p>
+      `);
+    }
+
+    function importProject() {
+      importTextarea.value = '';
+      importArea.classList.remove('hidden');
+    }
+
+    function cancelImport() {
+      importArea.classList.add('hidden');
+    }
+
+    function doImport() {
+      const text = importTextarea.value.trim();
+      if (!text) {
+        alert('请输入 JSON 数据！');
+        return;
+      }
+      try {
+        const imported = JSON.parse(text);
+        if (typeof imported !== 'object' || Array.isArray(imported)) {
+          throw new Error('格式错误：应为对象');
+        }
+
+        let importedCount = 0;
+        for (const name in imported) {
+          const rawTimers = imported[name];
+          if (!Array.isArray(rawTimers)) {
+            console.warn(`项目 "${name}" 内容不是数组，跳过`);
+            continue;
+          }
+
+          const normalizedTimers = rawTimers.map(item => {
+            if (typeof item !== 'object' || !item.activity || !item.duration) {
+              return null;
+            }
+            const duration = Number(item.duration);
+            if (isNaN(duration) || duration <= 0) return null;
+            return {
+              activity: String(item.activity).trim() || '未命名',
+              duration: duration,
+              remaining: typeof item.remaining === 'number' ? item.remaining : duration,
+              status: ['待开始', '进行中', '已完成', '已跳过'].includes(item.status)
+                ? item.status
+                : '待开始'
+            };
+          }).filter(Boolean);
+
+          if (normalizedTimers.length > 0) {
+            projects[name] = normalizedTimers;
+            importedCount++;
+          }
+        }
+
+        if (importedCount === 0) {
+          alert('没有有效的项目被导入！');
+          return;
+        }
+
+        updateProjectList();
+
+        const firstImportedName = Object.keys(imported)[0];
+        if (firstImportedName) {
+          currentProject = firstImportedName;
+          timers = [...projects[currentProject]];
+          projectSelect.value = currentProject;
+          renderTimerList();
+          updateDisplay();
+        }
+
+        alert(`成功导入 ${importedCount} 个项目！`);
+      } catch (e) {
+        alert('JSON 格式错误！\n请检查数据格式。\n错误: ' + e.message);
+        console.error(e);
+      }
+    }
+
+    function addTimer() {
+      if (!currentProject) {
+        alert('请先选择一个项目！');
+        return;
+      }
+      const activity = prompt('请输入活动名称:');
+      if (!activity) return;
+      const durationStr = prompt('请输入时长（格式：MM:SS 或数字分钟）:');
+      if (!durationStr) return;
+
+      let minutes = 0, seconds = 0;
+      if (durationStr.includes(':')) {
+        const parts = durationStr.split(':').map(p => p.trim());
+        minutes = parseInt(parts[0]) || 0;
+        seconds = parseInt(parts[1]) || 0;
+      } else {
+        minutes = parseInt(durationStr) || 0;
+        seconds = 0;
+      }
+
+      const totalSec = minutes * 60 + seconds;
+      if (totalSec <= 0) {
+        alert('时长必须大于0！');
+        return;
+      }
+
+      timers.push({
+        activity,
+        duration: totalSec,
+        remaining: totalSec,
+        status: '待开始'
+      });
+      renderTimerList();
+    }
+
+    function removeSelectedTimer() {
+      if (!currentProject) {
+        alert('请先选择一个项目！');
+        return;
+      }
+      const index = parseInt(prompt(`请输入要删除的序号（1-${timers.length}）:`));
+      if (isNaN(index) || index < 1 || index > timers.length) {
+        alert('无效序号！');
+        return;
+      }
+      timers.splice(index - 1, 1);
+      renderTimerList();
+    }
+
+    function renderTimerList() {
+      timerList.innerHTML = '';
+      timers.forEach((timer, i) => {
+        const div = document.createElement('div');
+        div.className = 'timer-item';
+        let statusClass = '';
+        if (timer.status === '进行中') statusClass = 'status-running';
+        else if (timer.status === '已完成') statusClass = 'status-done';
+        else if (timer.status === '已跳过') statusClass = 'status-skipped';
+
+        const min = Math.floor(timer.duration / 60);
+        const sec = timer.duration % 60;
+        div.innerHTML = `
+          <span>${i + 1}. <span class="activity-name">${timer.activity}</span></span>
+          <span>${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}
+            <span class="${statusClass}">(${timer.status})</span>
+          </span>
+        `;
+        timerList.appendChild(div);
+      });
+      updateTotalProgress();
+    }
+
+    function updateTotalProgress() {
+      if (timers.length === 0) {
+        totalProgress.textContent = '进度: 0/0';
+        return;
+      }
+
+      const completedCount = timers.filter(t => t.status !== '待开始').length;
+      totalProgress.textContent = `进度: ${completedCount}/${timers.length}`;
+    }
+
+    function startTimer() {
+      if (!currentProject) {
+        alert('请先选择一个项目！');
+        return;
+      }
+      if (timers.length === 0) {
+        alert('请先添加计时项目！');
+        return;
+      }
+
+      if (!isRunning) {
+        currentTimerIndex = timers.findIndex(t => t.status !== '已完成' && t.status !== '已跳过');
+        if (currentTimerIndex === -1) {
+          timers.forEach(t => t.status = '待开始');
+          currentTimerIndex = 0;
+        }
+        timers[currentTimerIndex].status = '进行中';
+        isRunning = true;
+        isPaused = false;
+        startTime = Date.now();
+        pauseTotal = 0;
+
+        startBtn.textContent = '继续';
+        startBtn.disabled = true;
+        pauseBtn.disabled = false;
+        skipBtn.disabled = false;
+        stopBtn.disabled = false;
+
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(runTimer, 100);
+
+        renderTimerList();
+        runTimer();
+      } else if (isPaused) {
+        isPaused = false;
+        pauseTotal += (Date.now() - pauseStartTime);
+        startBtn.disabled = true;
+        pauseBtn.disabled = false;
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(runTimer, 100);
+        runTimer();
+      }
+    }
+
+    function pauseTimer() {
+      if (isRunning && !isPaused) {
+        isPaused = true;
+        pauseStartTime = Date.now();
+        startBtn.disabled = false;
+        pauseBtn.disabled = true;
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(updateDisplay, 1000);
+      }
+    }
+
+    function skipCurrent() {
+      if (!isRunning || currentTimerIndex >= timers.length) return;
+
+      timers[currentTimerIndex].status = '已跳过';
+      currentTimerIndex++;
+
+      if (currentTimerIndex < timers.length) {
+        timers[currentTimerIndex].status = '进行中';
+        startTime = Date.now();
+        pauseTotal = 0;
+        renderTimerList();
+        updateDisplay();
+      } else {
+        terminateTimer();
+        alert('所有项目已处理完毕（含跳过）！');
+      }
+    }
+
+    function terminateTimer() {
+      isRunning = false;
+      isPaused = false;
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = null;
+
+      timers.forEach(t => {
+        if (t.status === '进行中') t.status = '待开始';
+        if (t.status === '已跳过') t.status = '待开始';
+      });
+
+      startBtn.textContent = '开始';
+      startBtn.disabled = false;
+      pauseBtn.disabled = true;
+      skipBtn.disabled = true;
+      stopBtn.disabled = true;
+
+      renderTimerList();
+      updateDisplay();
+    }
+
+    function runTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (!isRunning || isPaused) return;
+
+        const timer = timers[currentTimerIndex];
+        const elapsed = (Date.now() - startTime - pauseTotal) / 1000;
+        let remaining = timer.duration - elapsed;
+
+        if (remaining <= 0) {
+          timer.status = '已完成';
+          currentTimerIndex++;
+          if (currentTimerIndex < timers.length) {
+            timers[currentTimerIndex].status = '进行中';
+            startTime = Date.now();
+            pauseTotal = 0;
+            remaining = timers[currentTimerIndex].duration;
+          } else {
+            terminateTimer();
+            alert('所有计时项目已完成！');
+            return;
+          }
+        }
+
+        renderTimerList();
+        updateDisplay();
+      }, isPageHidden ? 1000 : 100);
+    }
+
+    function updateDisplay() {
+      if (currentTimerIndex < timers.length && isRunning && !isPaused) {
+        const timer = timers[currentTimerIndex];
+        const elapsed = (Date.now() - startTime - pauseTotal) / 1000;
+        let remaining = Math.max(0, timer.duration - elapsed);
+
+        const h = Math.floor(remaining / 3600);
+        const m = Math.floor((remaining % 3600) / 60);
+        const s = Math.floor(remaining % 60);
+        timeDisplay.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+
+        const progress = ((timer.duration - remaining) / timer.duration) * 100;
+        progressFill.style.width = `${progress}%`;
+
+        currentActivity.textContent = `当前活动: ${timer.activity}`;
+      } else {
+        if (currentTimerIndex < timers.length) {
+          const timer = timers[currentTimerIndex];
+          const total = timer.duration;
+          const h = Math.floor(total / 3600);
+          const m = Math.floor((total % 3600) / 60);
+          const s = total % 60;
+          timeDisplay.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        } else {
+          timeDisplay.textContent = '00:00:00';
+        }
+        progressFill.style.width = '0%';
+        currentActivity.textContent = currentTimerIndex < timers.length
+          ? `当前活动: ${timers[currentTimerIndex].activity}`
+          : '当前活动: 无';
+      }
+      updateTotalProgress();
+    }
+
+    function clearLocalStorage() {
+      if (!confirm('⚠️ 确定要清除本地缓存吗？\n（仅清除旧的本地存储，不会影响当前内存中的项目）')) {
+        return;
+      }
+
+      localStorage.removeItem('timerProjects');
+      localStorage.removeItem('currentProject');
+      alert('本地缓存已清除！');
+    }
+
+    window.onload = init;
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        const swCode = `
+          const CACHE_NAME = 'timer-v1';
+          const urlsToCache = ['${location.pathname}'];
+
+          self.addEventListener('install', (event) => {
+            event.waitUntil(
+              caches.open(CACHE_NAME)
+                .then((cache) => cache.addAll(urlsToCache))
+            );
+          });
+
+          self.addEventListener('fetch', (event) => {
+            event.respondWith(
+              caches.match(event.request)
+                .then(response => response || fetch(event.request))
+            );
+          });
+        `;
+
+        const blob = new Blob([swCode], { type: 'application/javascript' });
+        const swURL = URL.createObjectURL(blob);
+
+        navigator.serviceWorker.register(swURL)
+          .then(reg => console.log('SW registered'))
+          .catch(err => console.log('SW failed:', err));
+      });
+    }
+  </script>
+</body>
+</html>
+
+
+
